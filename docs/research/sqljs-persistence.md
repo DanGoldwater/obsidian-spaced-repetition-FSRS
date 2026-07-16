@@ -1,0 +1,74 @@
+# Running sql.js (SQLite→WASM) in Obsidian plugins on desktop + mobile — prior-art research
+
+## TL;DR
+
+The proven, currently-shipping pattern for exactly this plugin category (spaced repetition, mobile-compatible) is: **base64-inline `sql-wasm.wasm` into `main.js` at build time (esbuild), decode with `atob`, pass as `wasmBinary` to `initSqlJs` — never fetch by URL on mobile. Persist with whole-file `db.export()` → `app.vault.adapter.writeBinary()` into the plugin data dir, with dirty-flag debounced saves + flush on `blur`/`pagehide`, plus rolling validated backups (there is no platform atomicity guarantee and `onunload` is unreliable on mobile).** This is what [dscherdi/decks](https://github.com/dscherdi/decks) (an FSRS flashcard plugin — closest prior art) and [gpanakkal/incremental-reading-obsidian](https://github.com/gpanakkal/incremental-reading-obsidian) do today.
+
+---
+
+## 1. Loading the .wasm on mobile
+
+Obsidian mobile has no Node (`fs`/`__dirname` crash the plugin — [official mobile dev docs](https://docs.obsidian.md/Plugins/Getting+started/Mobile+development)), and plain `fetch()` of a CDN or local path fails: plugin code runs from an `app://obsidian.md`-style origin with no CORS grant against github.com etc., and Capacitor's local file server historically served `.wasm` with a wrong/missing MIME type, breaking `WebAssembly.instantiateStreaming` ([Obsidian forum root-cause thread for the Note Linker plugin](https://forum.obsidian.md/t/plugin-failure-promisereactionjob-native-code-web-assembly-related/43392), fixed upstream in Capacitor but don't rely on it).
+
+Three patterns exist in the wild, in descending order of robustness:
+
+**a) Base64-inline into main.js at build time (recommended).**
+- `initSqlJs(config)` passes the config straight through as the Emscripten `Module` object, so any Emscripten option works — including **`wasmBinary`** (bytes as ArrayBuffer, skips fetch entirely; confirmed present in the shipped `dist/sql-wasm.js` of v1.13.0). Source: [`src/shell-pre.js`](https://raw.githubusercontent.com/sql-js/sql.js/master/src/shell-pre.js), [Emscripten Module docs](https://emscripten.org/docs/api_reference/module.html).
+- Simplest build config: esbuild `loader: {'.wasm': 'binary'}` → `import wasmBinary from 'sql.js/dist/sql-wasm.wasm'` yields a `Uint8Array` at runtime with an optimized decoder ([esbuild content-types docs](https://esbuild.github.io/content-types/)). SQLSeal instead uses an `onLoad` hook producing a virtual base64 module ([esbuild.config.mjs](https://github.com/h-sphere/sql-seal/blob/main/esbuild.config.mjs)).
+- **Decode with `atob`, never `Buffer`** — both decks and incremental-reading call this out explicitly as the iOS/Android WebView compatibility requirement.
+- **Defeat sql.js's Node detection**: incremental-reading adds `define: {'process.versions.node': 'undefined'}` to esbuild (PR [#4](https://github.com/gpanakkal/incremental-reading-obsidian/pull/4) "Add mobile support"); decks (which runs sql.js in a Blob worker) does `self.window = self; delete self.process` in the worker entry. Without this, Emscripten's loader takes the Node path and tries to `require('fs')`.
+- Cost: `sql-wasm.wasm` v1.13.0 is ~660 KB raw (~320 KB gzipped); base64 adds ~33%, so ~+880 KB to main.js. Acceptable.
+
+**b) Download once via `requestUrl`, cache in plugin dir, pass bytes as `wasmBinary`.** Obsidian's `requestUrl` goes through the native layer and is CORS-exempt on desktop and mobile. Used by [bobstanton/vaultquery](https://github.com/bobstanton/vaultquery) (`src/Database/WasmLoader.ts`, with local/CDN/auto modes and cache-back to plugin dir), [TfTHacker/espanol-diccionario](https://github.com/TfTHacker/espanol-diccionario) (`src/dictionary/db.ts`), and [Lapis0x0/obsidian-yolo](https://github.com/Lapis0x0/obsidian-yolo) (which adds SHA-256 verification + a `.tmp-<version>` staging dir + `current.json` pointer — the closest thing to atomic asset install). [notoriouslab/vault-curate](https://github.com/notoriouslab/vault-curate) documents in `src/runtime/wasmAssets.ts` exactly why plain `fetch` failed (CORS) before switching to this.
+
+**c) `locateFile` → CDN URL** (e.g. `https://sql.js.org/dist/sql-wasm.wasm`). Works only where CORS headers permit; nobody ships this as the primary mobile path. Data-URL `locateFile` works in browsers but broke on mobile for SQLSeal — their 0.40.1 mobile fix ([PR #210](https://github.com/h-sphere/sql-seal/pull/210)) was precisely to stop using a `data:application/wasm;base64,...` URL and pass raw bytes into the worker instead.
+
+## 2. Persistence patterns
+
+sql.js has **no persistent VFS** — the DB is an in-memory image and the only supported persistence is whole-file: `const bytes = db.export()` then write it somewhere ([sql.js README](https://github.com/sql-js/sql.js#readme)). Observed patterns:
+
+- **Where**: plugin data dir (`this.manifest.dir`) via `adapter.writeBinary` — decks (default, user-configurable) and vaultquery. Incremental-reading instead stores it **in the vault** at `incremental-reading/ir-user-data.sqlite` so it rides vault sync. For source-of-truth review data, vault or plugin-dir file both work; note plugin-dir files sync only if the user syncs `.obsidian`.
+- **Write call**: `adapter.writeBinary(path, exported.buffer.slice(0))` — copy into a fresh ArrayBuffer first, since `db.export()` returns a view into the wasm heap (decks `src/database/WorkerDatabaseService.ts`, vaultquery `src/Database/DatabaseService.ts`).
+- **Save strategy** — the standout design is decks': dirty-flag + long snapshot interval (30 min) + **flush on `window.blur`/`pagehide`/unload**, paired with small **append-only sync-log files** carrying the hot path. Their in-code rationale: constantly rewriting the binary blob resets iCloud's upload "stability heuristic," so the big .db uploads cleanly during idle while per-review deltas go to tiny log files (`src/main.ts:727-738`). Incremental-reading saves eagerly after every mutation with a pending-save counter, no debounce (fine at its scale; whole-file writes per review at 30 MB would not be).
+- **Atomicity**: [`DataAdapter.writeBinary` documents no atomicity](https://docs.obsidian.md/Reference/TypeScript+API/DataAdapter/writeBinary) ("If the file exists its content will be overwritten" — nothing about temp+rename), and none of the surveyed plugins do write-temp-then-rename. What they do instead:
+  - **decks** `BackupService`: up to 5 timestamped backup copies; validates the 16-byte `"SQLite format 3\0"` magic header before restore; reads `PRAGMA user_version` straight from byte offset 60 without opening a connection.
+  - **incremental-reading**: pre-migration backups to `.backups/` with **SHA-256 checksum verification** of the written copy.
+  - Sensible additions nobody ships but the platform gap warrants: write `.tmp` then `adapter.rename` (rename semantics on `CapacitorAdapter` unverified — uncertain), and `PRAGMA integrity_check` on load with fallback to newest backup.
+- **`onunload` / quit is NOT a reliable save point.** The workspace `quit` event is documented as "Not guaranteed to actually run" ([obsidian.d.ts](https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts)); iOS kills backgrounded apps ~10–15 s after backgrounding with no callback ([forum](https://forum.obsidian.md/t/reload-event/50806)). Save eagerly/debounced and flush on `visibilitychange`/`blur`.
+
+## 3. Performance and size at 10k–50k cards
+
+- **Size estimate** (back-of-envelope, no primary per-card source): ~200–400 B/card row + 30–50% index overhead → **10k cards ≈ 3–6 MB; 50k ≈ 15–30 MB**. The revlog is what grows unboundedly (50k cards × 20 reviews ≈ 1M rows ≈ 50–100 MB) — cap or prune it.
+- **Load/save**: `new SQL.Database(uint8array)` is essentially a memcpy into the wasm heap + SQLite open; `db.export()` is an O(size) memcpy allocating a full second copy. For tens of MB this is fast (ms-to-tens-of-ms on desktop; **no primary iOS measurement found — uncertain**). initSqlJs with inlined `wasmBinary` skips network and pays only compile+instantiate (sub-100 ms desktop; uncertain on mobile). Secondary source claims "hundreds of MB work fine" on desktop ([comparison writeup](https://dev.to/recca0120/browser-storage-comparison-sqljs-vs-indexeddb-vs-localstorage-158o) — experience-based, not benchmarked).
+- **Memory on iOS**: WKWebView content-process limit is undocumented, device-dependent, and cannot be raised ([Apple dev forums](https://developer.apple.com/forums/thread/133449)); crash logs show jetsam `ActiveHard 2048 MB (fatal)` even on a 12 GB iPhone 17 Pro ([Apple forums, engineer-confirmed](https://developer.apple.com/forums/thread/823061)). A ~0.7 MB module + few-tens-of-MB DB is a 20–50 MB footprint — **comfortably safe**, but remember the DB transiently exists **twice** during load and during every `export()`, and the budget is shared with Obsidian itself + other plugins. Whole-file persistence is acceptable at this scale; at 50k cards + full revlog (100+ MB) it starts to hurt on both memory and write time — that's the threshold where wa-sqlite/IndexedDB or revlog-in-separate-log-files becomes attractive.
+- **Verdict**: whole-file persistence is fine for 10k–50k cards provided (a) revlog growth is bounded or offloaded to append-only files, (b) saves are debounced, not per-review.
+
+## 4. Prior-art plugins to crib from
+
+| Plugin | Engine | Mobile? | Why it matters |
+|---|---|---|---|
+| [dscherdi/decks](https://github.com/dscherdi/decks) | sql.js in Blob worker | Yes | **FSRS flashcards — near-identical use case.** Base64-embedded worker+wasm, `atob` decode, dirty-flag 30-min snapshot + blur/pagehide flush, sync-log sidecar files for iCloud friendliness, 5-deep validated backup rotation (`BackupService`). |
+| [gpanakkal/incremental-reading-obsidian](https://github.com/gpanakkal/incremental-reading-obsidian) | sql.js, main thread | Yes | Simplest robust pattern: esbuild base64 inline + `wasmBinary` + `define process.versions.node=undefined`; DB in vault; SHA-256-verified pre-migration backups. |
+| [h-sphere/sql-seal](https://github.com/h-sphere/sql-seal) (SQLSeal) | **wa-sqlite** `IDBBatchAtomicVFS`, worker+Comlink | Yes | Most mature SQL-in-Obsidian plugin; migrated better-sqlite3 → sql.js → absurd-sql → wa-sqlite. Persists to IndexedDB (outside vault — fine for rebuildable indexes, wrong for source-of-truth). Mobile init fix in [PR #210](https://github.com/h-sphere/sql-seal/pull/210). Open [iOS crash issue #190](https://github.com/h-sphere/sql-seal/issues/190). |
+| [bobstanton/vaultquery](https://github.com/bobstanton/vaultquery) | sql.js | Yes | `requestUrl`-with-cache wasm loader (`src/Database/WasmLoader.ts`), local/CDN/auto modes. |
+| [TfTHacker/espanol-diccionario](https://github.com/TfTHacker/espanol-diccionario) | sql.js, read-only | Yes | `requestUrl` download of wasm + db to plugin dir; keeps main.js small. |
+| [notoriouslab/vault-curate](https://github.com/notoriouslab/vault-curate) | sql.js | Desktop-only (currently) | Best-documented CORS rationale for `requestUrl`/`wasmBinary` in `src/runtime/wasmAssets.ts`. |
+| [Lapis0x0/obsidian-yolo](https://github.com/Lapis0x0/obsidian-yolo) | sqlite-wasm runtime | Yes | SHA-256-verified, tmp-dir-staged, pointer-file atomic wasm asset install. |
+
+Confirmed negatives: **Dataview** uses localforage/IndexedDB, **Omnisearch** uses minisearch, **obsidian-query-language** uses fuse.js, **st3v3nmw/obsidian-spaced-repetition** has no sqlite, **windily-cloud/obsidian-sqlite3** uses native better-sqlite3 and is `isDesktopOnly: true` (as is anything touching Node `fs`, e.g. stfrigerio/sqliteDB, alangrainger/note-history).
+
+## 5. Known pitfalls
+
+1. **Node detection in sql.js's Emscripten loader** — it will `require('fs')` inside Electron/workers unless you define `process.versions.node` away or delete `self.process`. Bites everyone; see decks and incremental-reading fixes above.
+2. **CORS + MIME on mobile** — plain `fetch()` of the wasm fails (origin has no CORS grant; Capacitor served wrong `.wasm` MIME for `instantiateStreaming` — [forum root cause](https://forum.obsidian.md/t/plugin-failure-promisereactionjob-native-code-web-assembly-related/43392)). `data:` URLs via `locateFile` broke on mobile for SQLSeal. Use `wasmBinary` bytes; if downloading, use `requestUrl`.
+3. **`Buffer` usage** — Node-only; use `atob`/Obsidian's `base64ToArrayBuffer`. This alone is why several sql.js plugins are desktop-only.
+4. **iOS app-kill without notice** — `onunload`/`quit` are best-effort only ([obsidian.d.ts](https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts)); design for eager saves + backups, not exit hooks.
+5. **No write atomicity** — `writeBinary` makes no promise; no torn-write report was found (uncertain severity), but decks' header-validation + backup rotation exists for a reason. One desktop truncation-adjacent report: [forum](https://forum.obsidian.md/t/vault-cache-truncation-after-adapter-write/113139).
+6. **iOS memory** — jetsam kills WebContent at ~1–2 GB on iPhones ([Apple forums](https://developer.apple.com/forums/thread/823061)); fine at this scale, but SQLSeal's out-of-memory issues ([#20](https://github.com/h-sphere/sql-seal/issues/20)/[#132](https://github.com/h-sphere/sql-seal/issues/132)) at larger index sizes drove them off sql.js. Also WebKit bug [#255103](https://bugs.webkit.org/show_bug.cgi?id=255103) (shared wasm memory OOM on iOS 16.4+) — not applicable to sql.js's non-shared memory, noted for completeness.
+7. **sql.js maintenance** — alive: v1.13.0 (2025-03, SQLite 3.49, modernized emscripten), v1.14.1 (2026-03) ([releases](https://github.com/sql-js/sql.js/releases)). Minor open wart: wasm memory not freed on repeated re-init ([#574](https://github.com/sql-js/sql.js/issues/574)) — cache the `initSqlJs` promise (sql.js already does internally).
+8. **Alternatives' constraints** — official `@sqlite.org/sqlite-wasm` OPFS VFS needs a worker + COOP/COEP headers you can't set in Obsidian ([README](https://github.com/sqlite/sqlite-wasm#readme)); OPFS persistence in Capacitor WKWebView has a data-loss report ([capacitor#6965](https://github.com/ionic-team/capacitor/issues/6965) — unresolved root cause, uncertain). wa-sqlite's IndexedDB VFS works on Obsidian mobile (SQLSeal proves it) but stores data outside the vault — no vault sync/backup, so unsuitable for source-of-truth FSRS state.
+9. **Sync interaction** — frequent whole-file rewrites of a binary blob fight iCloud/Obsidian Sync (upload heuristics keep resetting; decks' in-code comment). Mitigate with long snapshot intervals + small append-only delta files, or accept plugin-dir non-sync.
+
+---
+
+*Research method note: findings come from cloned plugin source at current commits (2026-07-16), sql.js/WebKit/Capacitor sources and issue trackers, and official Obsidian API docs; uncertain or experience-based claims are marked inline.*

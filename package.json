@@ -1,0 +1,41 @@
+{
+  "name": "obsidian-spaced-repetition-fsrs",
+  "version": "0.1.0",
+  "description": "An Obsidian plugin for spaced repetition using FSRS and vault-synced append-only review logs.",
+  "main": "main.js",
+  "scripts": {
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "prepare:dummy-vault": "node scripts/prepare-dummy-vault.mjs",
+    "smoke:obsidian-anki-import": "bun scripts/obsidian-anki-import-smoke.mjs",
+    "smoke:obsidian-cache-invalidation": "bun scripts/obsidian-cache-invalidation-smoke.mjs",
+    "smoke:obsidian-controls": "bun scripts/obsidian-controls-smoke.mjs",
+    "smoke:obsidian-deck-toggle": "bun scripts/obsidian-deck-toggle-smoke.mjs",
+    "smoke:obsidian-review": "bun scripts/obsidian-review-smoke.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -noEmit -skipLibCheck"
+  },
+  "keywords": [
+    "obsidian",
+    "spaced-repetition",
+    "fsrs"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "builtin-modules": "^5.0.0",
+    "esbuild": "^0.25.0",
+    "obsidian": "^1.8.7",
+    "tslib": "^2.8.1",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "fzstd": "^0.1.1",
+    "sql.js": "^1.13.0",
+    "ts-fsrs": "^5.4.1",
+    "turndown": "^7.2.4"
+  }
+}

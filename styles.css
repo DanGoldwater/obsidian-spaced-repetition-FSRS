@@ -1,0 +1,133 @@
+.sr-fsrs-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 16px;
+}
+
+.sr-fsrs-toolbar {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.sr-fsrs-toolbar-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.sr-fsrs-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.sr-fsrs-card-question,
+.sr-fsrs-card-answer {
+  overflow-wrap: anywhere;
+}
+
+.sr-fsrs-card-answer {
+  border-top: 1px solid var(--background-modifier-border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.sr-fsrs-deck-pane {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.sr-fsrs-deck-row {
+  align-items: center;
+  border-bottom: 1px solid var(--background-modifier-border);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  min-height: 36px;
+  padding: 4px 8px 4px calc(8px + var(--sr-fsrs-depth) * 16px);
+}
+
+.sr-fsrs-deck-row:last-child {
+  border-bottom: 0;
+}
+
+.sr-fsrs-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-fsrs-deck-counts {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-fsrs-rating-row {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sr-fsrs-control-row {
+  display: flex;
+  gap: 8px;
+}
+
+.sr-fsrs-rating-row button,
+.sr-fsrs-control-row button {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.sr-fsrs-toolbar-actions button,
+.sr-fsrs-card > button {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.sr-fsrs-shortcut {
+  background: var(--background-modifier-border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  min-width: 1.5em;
+  padding: 3px 5px;
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .sr-fsrs-view {
+    padding: 12px;
+  }
+
+  .sr-fsrs-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .sr-fsrs-toolbar-actions {
+    justify-content: stretch;
+  }
+
+  .sr-fsrs-toolbar-actions button,
+  .sr-fsrs-control-row button {
+    flex: 1 1 0;
+  }
+
+  .sr-fsrs-rating-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

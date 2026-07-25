@@ -77,4 +77,26 @@ describe("buildDeckStats", () => {
       suspendedCards: 1
     });
   });
+
+  it("identifies folders excluded by a disabled ancestor", () => {
+    const stats = buildDeckStats({
+      cards: [item({ deckPath: "Languages/Spanish" })],
+      folderSettings: [
+        { deckPath: "Languages", enabled: false, updatedAt: now.toISOString() },
+        { deckPath: "Languages/Spanish", enabled: true, updatedAt: now.toISOString() }
+      ],
+      now
+    });
+
+    expect(stats.find((deck) => deck.deckPath === "Languages")).toMatchObject({
+      enabled: false,
+      explicitEnabled: false,
+      disabledBy: null
+    });
+    expect(stats.find((deck) => deck.deckPath === "Languages/Spanish")).toMatchObject({
+      enabled: false,
+      explicitEnabled: true,
+      disabledBy: "Languages"
+    });
+  });
 });

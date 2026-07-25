@@ -14,8 +14,11 @@ const result = await evaluate(
 
     await app.commands.executeCommandById("spaced-repetition-fsrs:open-review");
     await waitFor(() => document.querySelector(".sr-fsrs-card"), "review card");
+    const deckPaneInitiallyCollapsed = document.querySelector(".sr-fsrs-deck-pane")?.open === false;
     const initialDeckCounts = await waitFor(
-      () => document.querySelector('[data-sr-fsrs-deck-path="Languages"] .sr-fsrs-deck-counts')?.textContent === "6/6" ? "6/6" : null,
+      () => document.querySelector('[data-sr-fsrs-deck-path="Languages"] .sr-fsrs-deck-counts')?.textContent === "8 due, 8 cards"
+        ? "8 due, 8 cards"
+        : null,
       "Languages deck counts"
     );
     const languagesToggle = await waitFor(() => {
@@ -25,12 +28,23 @@ const result = await evaluate(
     languagesToggle.click();
 
     const disabledDeckCounts = await waitFor(
-      () => document.querySelector('[data-sr-fsrs-deck-path="Languages"] .sr-fsrs-deck-counts')?.textContent === "6/6" ? "6/6" : null,
+      () => document.querySelector('[data-sr-fsrs-deck-path="Languages"] .sr-fsrs-deck-counts')?.textContent === "8 due, 8 cards"
+        ? "8 due, 8 cards"
+        : null,
       "disabled Languages deck counts"
     );
-    const noDueText = await waitFor(
-      () => document.querySelector(".sr-fsrs-card h3")?.textContent === "No due cards" ? "No due cards" : null,
-      "empty review queue"
+    const inheritedSpanishState = await waitFor(() => {
+      const row = document.querySelector('[data-sr-fsrs-deck-path="Languages/Spanish"]');
+      const toggle = row?.querySelector("input");
+      return toggle?.disabled && row?.textContent?.includes("Excluded by Languages")
+        ? "Excluded by Languages"
+        : null;
+    }, "inherited Spanish exclusion");
+    const remainingDeck = await waitFor(
+      () => document.querySelector(".sr-fsrs-card-meta")?.textContent?.includes("Science/Biology")
+        ? "Science/Biology"
+        : null,
+      "remaining enabled deck"
     );
     const persistedSetting = await waitFor(() => {
       const setting = app.plugins.plugins["spaced-repetition-fsrs"].settings.folderSettings.find(
@@ -44,17 +58,21 @@ const result = await evaluate(
     }
     await app.commands.executeCommandById("spaced-repetition-fsrs:open-review");
     await waitFor(() => document.querySelector(".sr-fsrs-card"), "reopened review card");
-    const reopenedNoDueText = await waitFor(
-      () => document.querySelector(".sr-fsrs-card h3")?.textContent === "No due cards" ? "No due cards" : null,
-      "persisted empty review queue"
+    const reopenedRemainingDeck = await waitFor(
+      () => document.querySelector(".sr-fsrs-card-meta")?.textContent?.includes("Science/Biology")
+        ? "Science/Biology"
+        : null,
+      "persisted enabled deck"
     );
 
     return {
       loadedPluginIds: Object.keys(app.plugins.plugins),
+      deckPaneInitiallyCollapsed,
       initialDeckCounts,
       disabledDeckCounts,
-      noDueText,
-      reopenedNoDueText,
+      inheritedSpanishState,
+      remainingDeck,
+      reopenedRemainingDeck,
       persistedSetting
     };
   })()`

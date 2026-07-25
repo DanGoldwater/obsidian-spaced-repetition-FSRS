@@ -39,8 +39,70 @@
 .sr-fsrs-deck-pane {
   border: 1px solid var(--background-modifier-border);
   border-radius: 8px;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.sr-fsrs-deck-summary {
+  align-items: center;
+  cursor: pointer;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 6px 12px;
+}
+
+.sr-fsrs-deck-summary::marker {
+  content: "";
+}
+
+.sr-fsrs-deck-summary::before {
+  border-bottom: 1.5px solid var(--text-muted);
+  border-right: 1.5px solid var(--text-muted);
+  content: "";
+  height: 6px;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+  width: 6px;
+}
+
+.sr-fsrs-deck-pane[open] > .sr-fsrs-deck-summary::before {
+  transform: rotate(45deg);
+}
+
+.sr-fsrs-deck-summary-text,
+.sr-fsrs-deck-label {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+.sr-fsrs-deck-summary-title {
+  font-weight: var(--font-semibold);
+}
+
+.sr-fsrs-deck-summary-status,
+.sr-fsrs-deck-state,
+.sr-fsrs-deck-summary-count {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.sr-fsrs-deck-summary-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sr-fsrs-deck-content {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.sr-fsrs-deck-help {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin: 0;
+  padding: 10px 12px;
 }
 
 .sr-fsrs-deck-row {
@@ -57,7 +119,12 @@
   border-bottom: 0;
 }
 
+.sr-fsrs-deck-row:has(input:disabled) {
+  color: var(--text-muted);
+}
+
 .sr-fsrs-deck-name {
+  font-size: var(--font-ui-small);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -65,7 +132,9 @@
 
 .sr-fsrs-deck-counts {
   color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .sr-fsrs-rating-row {
@@ -129,5 +198,13 @@
 
   .sr-fsrs-rating-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sr-fsrs-deck-row {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .sr-fsrs-deck-counts {
+    grid-column: 2;
   }
 }

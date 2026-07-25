@@ -29,9 +29,17 @@ const result = await evaluate(
         ? labels
         : null;
     }, "keyboard shortcut badges");
+    const deckSummary = await waitFor(
+      () => document.querySelector(".sr-fsrs-deck-summary")?.textContent?.includes("All folders included")
+        ? document.querySelector(".sr-fsrs-deck-summary").textContent
+        : null,
+      "collapsed deck summary"
+    );
     const deckCounts = await waitFor(
-      () => document.querySelector(".sr-fsrs-deck-counts")?.textContent === "6/6" ? "6/6" : null,
-      "deck counts"
+      () => document.querySelector(".sr-fsrs-deck-counts")?.textContent === "10 due, 10 cards"
+        ? "10 due, 10 cards"
+        : null,
+      "readable deck counts"
     );
     const questionRenderedStrong = await waitFor(
       () => document.querySelector(".sr-fsrs-card-question strong")?.textContent === "mot",
@@ -99,6 +107,7 @@ const result = await evaluate(
       desiredRetentionSettingVisible,
       leaves: app.workspace.getLeavesOfType("sr-fsrs-review").length,
       shortcutLabels,
+      deckSummary,
       deckCounts,
       questionRenderedStrong,
       answerRenderedStrong,

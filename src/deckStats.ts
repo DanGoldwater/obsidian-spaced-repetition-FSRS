@@ -5,6 +5,8 @@ export interface DeckStats {
   deckPath: string;
   depth: number;
   enabled: boolean;
+  explicitEnabled: boolean | null;
+  disabledBy: string | null;
   directCards: number;
   totalCards: number;
   dueCards: number;
@@ -60,6 +62,8 @@ function ensureDeckStats(
     deckPath,
     depth: deckDepth(deckPath),
     enabled: isDeckEnabled(deckPath, explicitSettings),
+    explicitEnabled: explicitSettings.get(deckPath) ?? null,
+    disabledBy: disabledAncestor(deckPath, explicitSettings),
     directCards: 0,
     totalCards: 0,
     dueCards: 0,
@@ -69,6 +73,13 @@ function ensureDeckStats(
   };
   byDeck.set(deckPath, stats);
   return stats;
+}
+
+function disabledAncestor(deckPath: string, settings: Map<string, boolean>): string | null {
+  for (const path of deckPathAndAncestors(deckPath)) {
+    if (path !== deckPath && settings.get(path) === false) return path;
+  }
+  return null;
 }
 
 function deckPathAndAncestors(deckPath: string): string[] {

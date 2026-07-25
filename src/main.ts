@@ -458,6 +458,7 @@ class ReviewView extends ItemView {
   private shownAt = new Date();
   private reviewHistory: ReviewResult[] = [];
   private latestUndoableReview: ReviewEvent | null = null;
+  private deckPaneOpen = false;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -489,7 +490,7 @@ class ReviewView extends ItemView {
     const toolbar = root.createDiv({ cls: "sr-fsrs-toolbar" });
     toolbar.createEl("h2", { text: "Review" });
     const toolbarActions = toolbar.createDiv({ cls: "sr-fsrs-toolbar-actions" });
-    const reindex = toolbarActions.createEl("button", { text: "Index" });
+    const reindex = toolbarActions.createEl("button", { text: "Refresh" });
     reindex.setAttr("data-sr-fsrs-action", "index");
     reindex.addEventListener("click", () => {
       void this.reloadQueue();
@@ -587,22 +588,63 @@ class ReviewView extends ItemView {
   }
 
   private renderDeckPane(root: Element): void {
-    const pane = root.createDiv({ cls: "sr-fsrs-deck-pane" });
+    const pane = root.createEl("details", { cls: "sr-fsrs-deck-pane" });
+    pane.open = this.deckPaneOpen;
+    pane.addEventListener("toggle", () => {
+      this.deckPaneOpen = pane.open;
+    });
+
+    const enabledDecks = this.deckStats.filter((deck) => deck.enabled);
+    const summary = pane.createEl("summary", { cls: "sr-fsrs-deck-summary" });
+    const summaryText = summary.createSpan({ cls: "sr-fsrs-deck-summary-text" });
+    summaryText.createSpan({ cls: "sr-fsrs-deck-summary-title", text: "Review folders" });
+    summaryText.createSpan({
+      cls: "sr-fsrs-deck-summary-status",
+      text:
+        enabledDecks.length === this.deckStats.length
+          ? "All folders included"
+          : `${enabledDecks.length} of ${this.deckStats.length} folders included`
+    });
+    summary.createSpan({
+      cls: "sr-fsrs-deck-summary-count",
+      text: `${this.queue.length} due`
+    });
+
+    const content = pane.createDiv({ cls: "sr-fsrs-deck-content" });
+    content.createEl("p", {
+      cls: "sr-fsrs-deck-help",
+      text: "Checked folders supply cards to this review. Unchecking a folder also excludes all folders inside it."
+    });
     for (const deck of this.deckStats) {
-      const row = pane.createDiv({ cls: "sr-fsrs-deck-row" });
+      const row = content.createEl("label", { cls: "sr-fsrs-deck-row" });
       row.setAttr("data-sr-fsrs-deck-path", deck.deckPath);
       row.style.setProperty("--sr-fsrs-depth", String(deck.depth));
       const toggle = row.createEl("input", { type: "checkbox" });
       toggle.setAttr("data-sr-fsrs-action", "toggle-deck");
       toggle.setAttr("data-sr-fsrs-deck-path", deck.deckPath);
       toggle.checked = deck.enabled;
+      toggle.disabled = deck.disabledBy !== null;
+      toggle.setAttr(
+        "aria-label",
+        deck.enabled ? `Include ${deck.deckPath} in reviews` : `Exclude ${deck.deckPath} from reviews`
+      );
       toggle.addEventListener("change", () => {
         void this.toggleDeck(deck.deckPath, toggle.checked);
       });
-      row.createEl("span", { cls: "sr-fsrs-deck-name", text: deck.deckPath });
+      const name = row.createSpan({ cls: "sr-fsrs-deck-label" });
+      name.createSpan({
+        cls: "sr-fsrs-deck-name",
+        text: deck.deckPath === "/" ? "Vault root" : deck.deckPath.split("/").at(-1)
+      });
+      if (deck.disabledBy) {
+        name.createSpan({
+          cls: "sr-fsrs-deck-state",
+          text: `Excluded by ${deck.disabledBy === "/" ? "Vault root" : deck.disabledBy.split("/").at(-1)}`
+        });
+      }
       row.createEl("span", {
         cls: "sr-fsrs-deck-counts",
-        text: `${deck.dueCards}/${deck.totalCards}`
+        text: `${deck.dueCards} due, ${deck.totalCards} cards`
       });
     }
   }

@@ -5,9 +5,9 @@ import { zipSync } from "fflate";
 import initSqlJs from "sql.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const vault = "/tmp/obsidian-sr-fsrs-vault";
-const userData = "/tmp/obsidian-sr-fsrs-userdata";
-const home = "/tmp/obsidian-sr-fsrs-home";
+const vault = process.env.SR_FSRS_TEST_VAULT ?? "/tmp/obsidian-sr-fsrs-vault";
+const userData = process.env.SR_FSRS_TEST_USER_DATA ?? "/tmp/obsidian-sr-fsrs-userdata";
+const home = process.env.SR_FSRS_TEST_HOME ?? "/tmp/obsidian-sr-fsrs-home";
 const pluginDir = join(vault, ".obsidian", "plugins", "spaced-repetition-fsrs");
 
 await rm(vault, { recursive: true, force: true });
@@ -16,6 +16,8 @@ await rm(home, { recursive: true, force: true });
 await mkdir(pluginDir, { recursive: true });
 await mkdir(join(vault, ".obsidian"), { recursive: true });
 await mkdir(join(vault, "Languages"), { recursive: true });
+await mkdir(join(vault, "Languages", "Spanish"), { recursive: true });
+await mkdir(join(vault, "Science", "Biology"), { recursive: true });
 await mkdir(join(vault, "Import Fixtures"), { recursive: true });
 await mkdir(userData, { recursive: true });
 await mkdir(join(home, ".config", "obsidian"), { recursive: true });
@@ -49,6 +51,14 @@ await writeFile(
     "",
     "Use \\{{braces}} literally :: answer"
   ].join("\n")
+);
+await writeFile(
+  join(vault, "Languages", "Spanish", "Basics.md"),
+  ["# Spanish", "", "hola :: hello", "", "gracias :: thank you"].join("\n")
+);
+await writeFile(
+  join(vault, "Science", "Biology", "Cells.md"),
+  ["# Cells", "", "Powerhouse of the cell :: mitochondrion", "", "Cell boundary :: membrane"].join("\n")
 );
 await writeFile(join(vault, "Import Fixtures", "basic.apkg"), await makeLegacyAnkiFixture(root));
 await writeFile(

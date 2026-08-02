@@ -1,6 +1,6 @@
 {
   "name": "obsidian-spaced-repetition-fsrs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An Obsidian plugin for spaced repetition using FSRS and vault-synced append-only review logs.",
   "main": "main.js",
   "scripts": {

@@ -35,6 +35,7 @@ import {
 import { FsrsScheduler } from "./scheduler";
 import { loadSqlJs } from "./sqlJsLoader";
 import { SqliteCache } from "./sqliteCache";
+import { shouldHandleReviewKeydown } from "./reviewKeyboard";
 import { isMarkdownReviewPath, shouldInvalidateReviewCache } from "./vaultIndex";
 
 export const REVIEW_VIEW_TYPE = "sr-fsrs-review";
@@ -679,8 +680,14 @@ class ReviewView extends ItemView {
   }
 
   private async handleKeydown(event: KeyboardEvent): Promise<void> {
-    const active = document.activeElement;
-    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
+    if (
+      !shouldHandleReviewKeydown({
+        reviewViewIsActive: this.plugin.app.workspace.getActiveViewOfType(ReviewView) === this,
+        activeElement: document.activeElement
+      })
+    ) {
+      return;
+    }
 
     if (event.key === this.plugin.settings.keymap.reveal && !this.revealed) {
       event.preventDefault();

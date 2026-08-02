@@ -1,7 +1,7 @@
 {
   "id": "spaced-repetition-fsrs",
   "name": "Spaced Repetition FSRS",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.8.0",
   "description": "Review folder-based markdown flashcards in Obsidian with FSRS scheduling.",
   "author": "",
